@@ -3,8 +3,6 @@
 在物理隔离的两个网络之间同步 GitLab 仓库（分支、tag、LFS 对象）。
 程序运行在**能同时访问两个 GitLab 的电脑**上，每天由任务计划触发一次。
 
-设计与开发计划见 [docs/dev-plan.md](docs/dev-plan.md)，M1 验证记录见 [docs/m1-verification.md](docs/m1-verification.md)，版本变更见 [CHANGELOG](CHANGELOG)。
-
 ## 它做什么、不做什么
 
 - 通过 GitLab API 发现两端所有工程；对端缺少的群组和工程会自动新建（只复制名称、路径、描述、可见性，并开启 LFS）。
