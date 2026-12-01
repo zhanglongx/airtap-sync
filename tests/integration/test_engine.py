@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from airtap_sync.core.events import Event, Outcome
+from airtap_sync.gitsync.cache import remove_tree
 from airtap_sync.gitsync.git import Repo
 from tests.integration.engine_world import (
     EngineWorld,
@@ -312,9 +313,7 @@ def test_failures_are_isolated_per_project(world: EngineWorld) -> None:
     c2 = world.work.commit("c2")
     world.push(good_a, f"{c2}:refs/heads/main")
     world.push(bad_a, f"{c2}:refs/heads/main")
-    import shutil
-
-    shutil.rmtree(bad_b.bare)  # the repository of one project disappears
+    remove_tree(bad_b.bare)  # the repository of one project disappears
     events = world.run()
     errors = [e for e in events if e.outcome is Outcome.ERROR]
     assert len(errors) == 1 and errors[0].subject == "g/bad"

@@ -6,6 +6,7 @@ from collections.abc import Iterator
 import pytest
 
 from airtap_sync.core.events import Event, Outcome
+from airtap_sync.gitsync.cache import remove_tree
 from airtap_sync.gitsync.git import Repo
 from airtap_sync.gitsync.lfs import LfsError
 from tests.conftest import git
@@ -238,10 +239,8 @@ def test_failed_action_stops_that_ref_and_keeps_the_base(world: World) -> None:
 
 
 def test_unreachable_side_is_an_error_event(world: World, tmp_path) -> None:
-    import shutil
-
     seed_in_sync(world)
-    shutil.rmtree(world.bare["b"])
+    remove_tree(world.bare["b"])
     events = world.sync()
     assert [e.outcome for e in events] == [Outcome.ERROR]
     assert events[0].side == "lab" and "无法读取" in events[0].detail

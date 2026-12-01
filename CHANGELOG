@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.2.1
+
+- 修正 Windows 下的 pytest 权限问题
+
 ## 0.2.0
 
 - 新增项目骨架：`pyproject.toml`、ruff / pytest 配置、命令行入口（`airtap-sync --version`）。

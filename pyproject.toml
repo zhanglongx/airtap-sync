@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "airtap-sync"
-version = "0.2.0"
+version = "0.2.1-dev"
 description = "Sync GitLab repositories (branches, tags, LFS) between two air-gapped networks."
 readme = "README.md"
 requires-python = ">=3.12"

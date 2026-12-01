@@ -58,10 +58,9 @@ class Work:
         """Commit one file (created or overwritten) on top of HEAD and return the commit sha."""
         path = self.path / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        if isinstance(content, bytes):
-            path.write_bytes(content)
-        else:
-            path.write_text(content, encoding="utf-8")
+        if isinstance(content, str):
+            content = content.encode("utf-8")  # write_text would turn \n into \r\n on Windows
+        path.write_bytes(content)
         git("add", "-A", cwd=self.path)
         git("commit", "--quiet", "-m", message, cwd=self.path)
         return git("rev-parse", "HEAD", cwd=self.path)

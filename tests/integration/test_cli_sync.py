@@ -8,6 +8,7 @@ import pytest
 from airtap_sync import cli
 from airtap_sync.core.events import ExitCode
 from airtap_sync.core.lock import InstanceLock
+from airtap_sync.gitsync.cache import remove_tree
 from tests.integration.engine_world import EngineWorld, commit_and_seed
 
 CONFIG = """
@@ -81,8 +82,6 @@ def test_a_conflict_gives_exit_code_1_and_names_the_branch(env, capsys) -> None:
 
 
 def test_an_error_gives_exit_code_2(env, capsys) -> None:
-    import shutil
-
     world, config = env
     for g in (world.ga, world.gb):
         g.add_group("g", role=50)
@@ -90,7 +89,7 @@ def test_an_error_gives_exit_code_2(env, capsys) -> None:
     c1 = commit_and_seed(world, pa, "main")
     world.push(pb, f"{c1}:refs/heads/main")
     run(config, "sync")
-    shutil.rmtree(pb.bare)
+    remove_tree(pb.bare)
     assert run(config, "sync") == ExitCode.ERROR
     assert "error:" in capsys.readouterr().out
 

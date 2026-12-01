@@ -5,6 +5,7 @@ from collections.abc import Iterator
 import pytest
 
 from airtap_sync.core.events import Outcome
+from airtap_sync.gitsync.cache import remove_tree
 from tests.integration.engine_world import EngineWorld, actions, problems
 
 
@@ -102,11 +103,9 @@ def test_baseline_respects_the_project_glob(world: EngineWorld) -> None:
 
 
 def test_unreadable_project_is_an_error_for_that_project_only(world: EngineWorld) -> None:
-    import shutil
-
     restored_pair(world, "g/good")
     restored_pair(world, "g/bad")
-    shutil.rmtree(world.gb.project_at("g/bad").bare)
+    remove_tree(world.gb.project_at("g/bad").bare)
     events = world.baseline()
     errors = [e for e in events if e.outcome is Outcome.ERROR]
     assert len(errors) == 1 and errors[0].subject == "g/bad"
