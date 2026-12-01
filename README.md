@@ -158,6 +158,20 @@ schtasks /Create /TN "airtap-sync" /SC DAILY /ST 07:30 ^
 
 ## 开发
 
+用 `make` 最省事（Linux，或 Windows 上的 Git Bash / MSYS2）：第一次运行会创建 `.venv` 并安装依赖。
+
+```
+make              # 打包单文件可执行程序到 dist/（在哪个平台上打就得到哪个平台的）
+make test         # 单元和集成测试
+make lint         # ruff 检查和格式检查；make fmt 自动修正
+make clean        # 删除 build/、dist/ 和各种缓存；make distclean 连 .venv 一起删
+make help         # 列出所有目标
+```
+
+`clean` 和 `distclean` 不会动 `config.toml`、`state.db`、`cache/`、`reports/`、`logs/` 这些运行数据。
+
+不用 make 时，对应的命令是：
+
 ```
 python -m venv .venv
 .venv/bin/pip install -e ".[dev]"      # Windows: .venv\Scripts\pip
