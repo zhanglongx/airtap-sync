@@ -39,7 +39,7 @@ def test_minimal_config_gets_defaults(tmp_path: Path) -> None:
     assert config.side_a.proxy is None
     assert config.projects == ProjectsConfig(("*",), ())
     assert config.cache.max_size == 100 * 1024**3
-    assert config.sync.observe_concurrency == 8 and config.sync.execute_concurrency == 1
+    assert config.sync.observe_concurrency == 8
     assert config.network.api_retries == 3
     assert config.retention.state_backups == 7
 
@@ -135,7 +135,8 @@ def test_proxy_per_side(tmp_path: Path) -> None:
         "[cache]\nmax_size = 0",
         "[cache]\nbogus = 1",
         "[sync]\nobserve_concurrency = 0",
-        "[sync]\nexecute_concurrency = true",
+        "[sync]\nobserve_concurrency = true",
+        "[sync]\nexecute_concurrency = 4",  # projects are executed one at a time: no such option
         "[network]\napi_timeout = 0",
         "[network]\napi_retries = -1",
         "[retention]\nstate_backups = 0",

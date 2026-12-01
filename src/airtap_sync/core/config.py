@@ -91,7 +91,6 @@ class CacheConfig:
 @dataclass(frozen=True, slots=True)
 class SyncConfig:
     observe_concurrency: int = 8
-    execute_concurrency: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,7 +184,9 @@ def _number(data: Mapping[str, Any], key: str, where: str, default: float, minim
     return float(value)
 
 
-def _str_list(data: Mapping[str, Any], key: str, where: str, default: tuple[str, ...]):
+def _str_list(
+    data: Mapping[str, Any], key: str, where: str, default: tuple[str, ...]
+) -> tuple[str, ...]:
     value = data.get(key, list(default))
     if not isinstance(value, list) or not all(isinstance(v, str) and v.strip() for v in value):
         raise ConfigError(f"{where}.{key} 应当是字符串列表")
@@ -250,10 +251,9 @@ def parse_config(raw: Mapping[str, Any], path: Path) -> Config:
         dir=data_dir / _string(cache_raw, "dir", "cache", "cache"), max_size=max_size
     )
 
-    sync_raw = _table(_sub(raw, "sync", ""), "sync", {"observe_concurrency", "execute_concurrency"})
+    sync_raw = _table(_sub(raw, "sync", ""), "sync", {"observe_concurrency"})
     sync = SyncConfig(
         observe_concurrency=_int(sync_raw, "observe_concurrency", "sync", 8, 1),
-        execute_concurrency=_int(sync_raw, "execute_concurrency", "sync", 1, 1),
     )
 
     net_raw = _table(
@@ -340,8 +340,7 @@ dir = "cache"
 max_size = "100G"       # 超过后按最近最少使用淘汰；支持 K/M/G/T
 
 # [sync]
-# observe_concurrency = 8   # 观察阶段（ls-remote）并发数
-# execute_concurrency = 1   # 执行阶段（fetch/LFS/push）并发数
+# observe_concurrency = 8   # 观察阶段（ls-remote）并发数；执行阶段（fetch/LFS/push）逐个工程串行
 
 # [network]
 # api_timeout = 30          # 单次 API 请求超时（秒）

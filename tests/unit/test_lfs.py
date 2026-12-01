@@ -286,3 +286,56 @@ def test_transfer_cleans_up_temp_files_when_it_fails(tmp_path: Path) -> None:
     with pytest.raises(LfsError):
         transfer({oid: 4}, source, FakeLfs(), tmp_path / "tmp")
     assert list((tmp_path / "tmp").iterdir()) == []
+
+
+def test_download_failures_are_lfs_errors(tmp_path: Path) -> None:
+    oid = oid_of(b"data")
+
+    def batch_ok(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            action = {"href": "http://gl.example/g/p.git/gitlab-lfs/objects/" + oid, "header": {}}
+            return httpx.Response(
+                200, json={"objects": [{"oid": oid, "size": 4, "actions": {"download": action}}]}
+            )
+        raise httpx.ReadError("connection reset")
+
+    c = LfsClient(REPO, TOKEN, transport=httpx.MockTransport(batch_ok))
+    with pytest.raises(LfsError, match="下载 LFS 对象.*失败"):
+        c.download(oid, 4, tmp_path / "x")
+
+    def get_500(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            return batch_ok(request)
+        return httpx.Response(500)
+
+    c = LfsClient(REPO, TOKEN, transport=httpx.MockTransport(get_500))
+    with pytest.raises(LfsError, match="HTTP 500"):
+        c.download(oid, 4, tmp_path / "x")
+
+
+def test_a_download_without_an_action_is_an_error(tmp_path: Path) -> None:
+    oid = oid_of(b"data")
+    handler = lambda r: httpx.Response(200, json={"objects": [{"oid": oid, "size": 4}]})  # noqa: E731
+    c = LfsClient(REPO, TOKEN, transport=httpx.MockTransport(handler))
+    with pytest.raises(LfsError, match="没有下载地址"):
+        c.download(oid, 4, tmp_path / "x")
+
+
+def test_an_upload_that_loses_the_connection_is_an_lfs_error(tmp_path: Path) -> None:
+    data = b"abc"
+    oid = oid_of(data)
+    path = tmp_path / "obj"
+    path.write_bytes(data)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path.endswith("/batch"):
+            action = {"href": f"http://gl.example/g/p.git/gitlab-lfs/objects/{oid}/3", "header": {}}
+            return httpx.Response(
+                200, json={"objects": [{"oid": oid, "size": 3, "actions": {"upload": action}}]}
+            )
+        raise httpx.WriteError("broken pipe")
+
+    c = LfsClient(REPO, TOKEN, transport=httpx.MockTransport(handler))
+    with pytest.raises(LfsError, match="上传 LFS 对象.*失败"):
+        c.upload(oid, 3, path)
+    c.close()

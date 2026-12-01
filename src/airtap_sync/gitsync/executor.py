@@ -7,6 +7,7 @@ every action of a ref succeeded.
 """
 
 import logging
+import time
 from collections.abc import Mapping, Sequence
 
 from airtap_sync.core.events import Event, Outcome
@@ -34,6 +35,9 @@ log = logging.getLogger(__name__)
 
 # Errors of the git/LFS/network layer that fail one action (or one project) but not the run.
 _RECOVERABLE = (ProcError, ProcTimeoutError, LfsError, FileNotFoundError, OSError)
+
+# A project that took at least this long gets its duration in the report (big cold clones).
+SLOW_SECONDS = 30.0
 
 _ISSUE_LABEL = {
     Decision.CONFLICT: "冲突",
@@ -116,7 +120,9 @@ class PairSyncer:
 class _PairRun:
     """State of one ``PairSyncer.sync`` call."""
 
-    def __init__(self, owner: PairSyncer, pair: ProjectPair, projects: dict[str, RemoteProject]):
+    def __init__(
+        self, owner: PairSyncer, pair: ProjectPair, projects: dict[str, RemoteProject]
+    ) -> None:
         self.o = owner
         self.pair = pair
         self.projects = projects
@@ -124,6 +130,8 @@ class _PairRun:
         self.events: list[Event] = []
         self.repo: Repo | None = None
         self.fetched: set[str] = set()
+        self.started = time.monotonic()
+        self.fetch_seconds = 0.0
 
     # -- events ---------------------------------------------------------------
 
@@ -150,17 +158,29 @@ class _PairRun:
             if key in self.fetched:
                 continue
             side = self.o.sides[key]
+            began = time.monotonic()
             try:
                 repo.fetch(key, side.auth)
             except _RECOVERABLE as exc:
                 self.error(self.path, "获取", f"从 {side.name} 端获取失败：{exc}", key)
                 raise _Stop from exc
+            finally:
+                self.fetch_seconds += time.monotonic() - began
             self.fetched.add(key)
         return repo
 
     def finish(self) -> None:
         if self.repo is None:
             return
+        elapsed = time.monotonic() - self.started
+        if elapsed >= SLOW_SECONDS:
+            self.emit(
+                "",
+                self.path,
+                "耗时",
+                Outcome.OK,
+                f"{elapsed:.0f} 秒（其中从两端获取 {self.fetch_seconds:.0f} 秒）",
+            )
         report = self.o.cache.finish(self.pair.id)
         if report.over_limit:
             self.emit(

@@ -16,7 +16,7 @@ from airtap_sync.gitsync.engine import filter_items
 from airtap_sync.gitsync.gitlab import GitLabError
 from airtap_sync.gitsync.observe import ObserveTarget, observe_refs
 from airtap_sync.gitsync.planner import is_regular_ref
-from airtap_sync.gitsync.project_planner import ProjectDecision, plan_projects
+from airtap_sync.gitsync.project_planner import ProjectDecision, ProjectPlanItem, plan_projects
 from airtap_sync.gitsync.side import ApiSide, RemoteProject
 from airtap_sync.gitsync.state import GitState
 
@@ -93,7 +93,7 @@ def _short(sha: str | None) -> str:
     return "不存在" if sha is None else sha[:8]
 
 
-def _other(item) -> list[Event]:  # type: ignore[no-untyped-def]
+def _other(item: ProjectPlanItem) -> list[Event]:
     """Projects that are not paired by baseline: say why, briefly."""
     events = [Event("", item.path, "跳过", i.outcome, i.text) for i in item.issues]
     if item.decision is ProjectDecision.CREATE:

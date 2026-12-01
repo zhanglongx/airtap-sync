@@ -404,3 +404,58 @@ def test_listing_failure_is_a_single_error(world: EngineWorld, monkeypatch) -> N
     monkeypatch.setattr(world.ga, "current_user", broken)
     events = world.run()
     assert len(events) == 1 and events[0].outcome is Outcome.ERROR and "401" in events[0].detail
+
+
+# -- robustness ------------------------------------------------------------------------------------
+
+
+def test_an_unexpected_exception_in_one_project_does_not_stop_the_others(
+    world: EngineWorld, monkeypatch
+) -> None:
+    for g in (world.ga, world.gb):
+        g.add_group("g", role=50)
+    for name in ("one", "two"):
+        pa, pb = world.ga.add_project(f"g/{name}"), world.gb.add_project(f"g/{name}")
+        c = commit_and_seed(world, pa, "main")
+        world.push(pb, f"{c}:refs/heads/main")
+    assert problems(world.run()) == []
+    for name in ("one", "two"):
+        world.push(world.ga.project_at(f"g/{name}"), f"{world.work.commit(name)}:refs/heads/main")
+
+    from airtap_sync.gitsync.engine import SyncEngine
+
+    original = SyncEngine._sync_known
+
+    def flaky(self, item, observed):
+        if item.path == "g/one":
+            raise RuntimeError("something unforeseen")
+        return original(self, item, observed)
+
+    monkeypatch.setattr(SyncEngine, "_sync_known", flaky)
+    events = world.run()
+    errors = [e for e in events if e.outcome is Outcome.ERROR]
+    assert len(errors) == 1 and errors[0].subject == "g/one" and "unforeseen" in errors[0].detail
+    assert world.refs(world.gb.project_at("g/two")) == world.refs(world.ga.project_at("g/two"))
+
+
+def test_dry_run_of_two_unpaired_projects_with_the_same_path(world: EngineWorld) -> None:
+    for g in (world.ga, world.gb):
+        g.add_group("g", role=50)
+    world.ga.add_project("g/p")
+    world.gb.add_project("g/p")
+    events = world.run(dry_run=True)
+    assert actions(events) == [("配对", Outcome.PLANNED)]
+    assert world.state.list_pairs() == []
+
+
+def test_a_failing_default_branch_update_is_reported(world: EngineWorld, monkeypatch) -> None:
+    from airtap_sync.gitsync.gitlab import GitLabError
+
+    seed_team_app(world, lfs=b"x")
+
+    def refuse(project_id: int, branch: str) -> None:
+        raise GitLabError(403, "PUT", f"projects/{project_id}", "403 Forbidden")
+
+    monkeypatch.setattr(world.gb, "set_default_branch", refuse)
+    events = world.run()
+    assert ("设置默认分支", Outcome.ERROR) in actions(events)

@@ -2,19 +2,27 @@
 
 import argparse
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from airtap_sync import __version__
 from airtap_sync.core.config import Config, ConfigError, load_config, render_template
-from airtap_sync.core.events import ExitCode
+from airtap_sync.core.events import Event, ExitCode
 from airtap_sync.core.log import setup_logging
 from airtap_sync.core.runner import RunnerError, RunResult, run_command, summarize
 from airtap_sync.core.state import StateDb
 
+if TYPE_CHECKING:  # the git-sync modules are imported lazily, inside the commands that use them
+    from airtap_sync.gitsync.cache import CacheManager
+    from airtap_sync.gitsync.side import ApiSide
+    from airtap_sync.gitsync.state import GitState
+
 DEFAULT_CONFIG = Path("config.toml")
 
 Handler = Callable[[argparse.Namespace], int]
+# What ``sync`` and ``baseline`` hand to the shared runner: config, state, cache and the two sides.
+GitRunner = Callable[[Config, "GitState", "CacheManager", "Mapping[str, ApiSide]"], list[Event]]
 
 
 def _load(args: argparse.Namespace) -> Config | None:
@@ -53,7 +61,7 @@ def _config_check(args: argparse.Namespace) -> int:
     return ExitCode.OK if all(line.ok for line in lines) else ExitCode.ERROR
 
 
-def _open_sides(config: Config) -> dict:
+def _open_sides(config: Config) -> "dict[str, ApiSide]":
     """The two GitLab sides; a seam that tests replace with local fakes."""
     from airtap_sync.gitsync.side import GitLabSide
 
@@ -63,7 +71,7 @@ def _open_sides(config: Config) -> dict:
     }
 
 
-def _run_git_command(args: argparse.Namespace, kind: str, title: str, run) -> int:
+def _run_git_command(args: argparse.Namespace, kind: str, title: str, run: GitRunner) -> int:
     """Shared by ``sync`` and ``baseline``: run ``run(config, state, cache, sides)``, reported."""
     from airtap_sync.gitsync.cache import CacheManager
     from airtap_sync.gitsync.state import GitState
@@ -73,7 +81,7 @@ def _run_git_command(args: argparse.Namespace, kind: str, title: str, run) -> in
         return ExitCode.ERROR
     dry_run = bool(getattr(args, "dry_run", False))
 
-    def work(db: StateDb):
+    def work(db: StateDb) -> list[Event]:
         state = GitState(db)
         cache = CacheManager(config.cache.dir, state, config.cache.max_size)
         if not dry_run:
@@ -100,7 +108,9 @@ def _run_git_command(args: argparse.Namespace, kind: str, title: str, run) -> in
 def _sync(args: argparse.Namespace) -> int:
     from airtap_sync.gitsync.engine import SyncEngine
 
-    def run(config, state, cache, sides):
+    def run(
+        config: Config, state: "GitState", cache: "CacheManager", sides: "Mapping[str, ApiSide]"
+    ) -> list[Event]:
         engine = SyncEngine(config, state, cache, sides, dry_run=args.dry_run)
         return engine.run(args.project or ())
 
@@ -111,7 +121,9 @@ def _sync(args: argparse.Namespace) -> int:
 def _baseline(args: argparse.Namespace) -> int:
     from airtap_sync.gitsync.baseline import run_baseline
 
-    def run(config, state, cache, sides):
+    def run(
+        config: Config, state: "GitState", cache: "CacheManager", sides: "Mapping[str, ApiSide]"
+    ) -> list[Event]:
         return run_baseline(config, state, sides, only=args.project or ())
 
     return _run_git_command(args, "baseline", "基准快照报告", run)

@@ -57,8 +57,7 @@ max_size = "100G"               # 超过后按最近最少使用淘汰
 | 配置项 | 默认 | 说明 |
 |---|---|---|
 | `data_dir` | 配置文件所在目录 | 状态库、缓存、报告、日志的位置 |
-| `[sync] observe_concurrency` | 8 | 读取各工程引用时的并发数 |
-| `[sync] execute_concurrency` | 1 | 保留项，目前执行阶段逐个工程串行 |
+| `[sync] observe_concurrency` | 8 | 读取各工程引用时的并发数（真正搬数据的执行阶段逐个工程串行） |
 | `[network] api_timeout` | 30 秒 | 单次 API 请求超时 |
 | `[network] api_retries` | 3 | API 读请求的重试次数 |
 | `[network] git_low_speed_limit` / `git_low_speed_time` | 1000 字节/秒 / 60 秒 | git 传输低于该速度持续这么久就判定卡死 |
@@ -110,7 +109,7 @@ schtasks /Create /TN "airtap-sync" /SC DAILY /ST 07:30 ^
 ## 看结果
 
 - **控制台**：运行结束时输出事件统计，并逐条列出错误、冲突和需人工处理的事项。
-- **报告**：每次运行在 `<data_dir>/reports/` 下生成 `report-<时间>.md` 和 `.html`（内容相同），按“错误 / 冲突 / 需人工处理 / 动作 / 跳过”分组。
+- **报告**：每次运行在 `<data_dir>/reports/` 下生成 `report-<时间>.md` 和 `.html`（内容相同），按“错误 / 冲突 / 需人工处理 / 动作 / 跳过”分组。处理时间不短于 30 秒的工程（比如冷门大仓库整库拉取）会多一行“耗时”。
 - **`airtap-sync status`**：上次真正同步的摘要、未解决的冲突分支、暂停的工程、缓存用量。
 - **日志**：`<data_dir>/logs/airtap-sync.log`，按天轮转；加 `-v` 在控制台输出调试日志。
 - **状态库备份**：每次运行前备份 `state.db` 到 `<data_dir>/state-backups/`，保留最近几份。

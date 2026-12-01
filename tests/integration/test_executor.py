@@ -397,3 +397,42 @@ def test_lfs_objects_follow_new_branches_and_conflict_branches(world: World) -> 
     assert ("创建", Outcome.OK) in outcomes(events)
     assert world.side_b.lfs[PATH].objects[oid] == data
     assert c1 in world.regular("b").values()
+
+
+# -- duration and cache limit --------------------------------------------------------------------
+
+
+def test_a_slow_project_gets_its_duration_in_the_report(world: World, monkeypatch) -> None:
+    from airtap_sync.gitsync import executor
+
+    c1 = seed_in_sync(world)
+    c2 = world.work.commit("c2", parent=c1)
+    world.push("a", f"{c2}:refs/heads/main")
+    monkeypatch.setattr(executor, "SLOW_SECONDS", 0.0)
+    events = world.sync()
+    (timing,) = [e for e in events if e.action == "耗时"]
+    assert timing.outcome is Outcome.OK and "获取" in timing.detail and timing.subject == PATH
+
+
+def test_fast_projects_and_quick_skips_have_no_duration_event(world: World) -> None:
+    c1 = seed_in_sync(world)
+    assert world.sync() == []  # quick skip
+    c2 = world.work.commit("c2", parent=c1)
+    world.push("a", f"{c2}:refs/heads/main")
+    assert "耗时" not in [e.action for e in world.sync()]
+
+
+def test_a_project_larger_than_the_whole_cache_is_allowed_and_reported(tmp_path) -> None:
+    w = World(tmp_path, max_cache=1)
+    try:
+        c1 = seed_in_sync(w)
+        c2 = w.work.commit("c2", parent=c1)
+        w.push("a", f"{c2}:refs/heads/main")
+        events = w.sync()
+        assert ("缓存超限", Outcome.OK) in outcomes(events) and ("快进", Outcome.OK) in outcomes(
+            events
+        )
+        assert w.regular("b")[MAIN] == c2  # it still worked
+        assert w.cache.repo_path(w.pair_id).exists()  # and the repository was not thrown away
+    finally:
+        w.close()

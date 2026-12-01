@@ -261,3 +261,37 @@ def test_post_is_never_retried() -> None:
 def test_json_body_is_parsed_not_assumed() -> None:
     rec = Recorder(httpx.Response(200, content=json.dumps({"version": "1"}).encode()))
     assert client(rec).version() == "1"
+
+
+def test_find_user_by_name() -> None:
+    rec = Recorder(httpx.Response(200, json=[{"id": 1001}]), httpx.Response(200, json=[]))
+    c = client(rec)
+    assert c.find_user("alice") == 1001
+    assert c.find_user("nobody") is None
+    assert parse_qs(rec.requests[0].url.query.decode()) == {"username": ["alice"]}
+
+
+def test_create_project_in_another_users_namespace_goes_through_the_user_endpoint() -> None:
+    rec = Recorder(httpx.Response(201, json=project_json(7, "alice/p")))
+    project = client(rec).create_project_for_user(
+        1001, "p", "p", description="d", visibility="private", lfs_enabled=True
+    )
+    request = rec.requests[0]
+    assert request.method == "POST" and request.url.path == "/api/v4/projects/user/1001"
+    assert parse_qs(request.content.decode()) == {
+        "name": ["p"], "path": ["p"], "description": ["d"], "visibility": ["private"],
+        "lfs_enabled": ["true"],
+    }  # fmt: skip
+    assert project.id == 7
+
+
+def test_a_project_in_the_accounts_own_namespace_is_created_without_namespace_id() -> None:
+    rec = Recorder(httpx.Response(201, json=project_json(8, "sync/own")))
+    client(rec).create_project("own", "own", None)
+    assert "namespace_id" not in parse_qs(rec.requests[0].content.decode())
+
+
+def test_list_groups_can_ask_for_all_available() -> None:
+    rec = Recorder(httpx.Response(200, json=[]))
+    list(client(rec).list_groups(all_available=True))
+    assert parse_qs(rec.requests[0].url.query.decode())["all_available"] == ["true"]
