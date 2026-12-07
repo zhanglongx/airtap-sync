@@ -217,3 +217,15 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project Ignored
+config.toml
+logs/
+reports/
+cache/
+state.db
+state-backups/
+airtap-sync.lock
+test-data/
+
+AGENTS.md
