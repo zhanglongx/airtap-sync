@@ -7,7 +7,6 @@ __pycache__/
 *.so
 
 # Distribution / packaging
-Python/
 .Python
 build/
 develop-eggs/
@@ -218,23 +217,3 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-
-projects.csv
-project.csv
-*-test.toml
-gitlab-test
-
-AGENTS.md
-
-docs/development-plan.md
-sync-tokens-test.json
-
-# airtap-sync runtime data (default data dir is the folder of config.toml)
-/config.toml
-/logs/
-/reports/
-/cache/
-/state.db
-/state-backups/
-/airtap-sync.lock
-/test-data/
