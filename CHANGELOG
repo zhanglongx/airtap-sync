@@ -4,6 +4,7 @@
 
 - 修正 Windows 下的 pytest 权限问题
 - 不指定 `-c` 时，依次查找当前目录和用户配置目录（Windows `%LOCALAPPDATA%\airtap-sync\`，Linux `$XDG_CONFIG_HOME/airtap-sync/` 或 `~/.config/airtap-sync/`）下的 `config.toml`；找不到时列出查找过的路径。
+- `sync` 新增 `--open-report`：完成后用默认浏览器打开本次的 HTML 报告。
 - `config init` 新增 `--user`，把模板写到用户配置目录；`config check` 先显示实际使用的配置文件。
 
 

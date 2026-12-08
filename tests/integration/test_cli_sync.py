@@ -104,6 +104,17 @@ def test_dry_run_changes_nothing_but_still_reports(env, capsys) -> None:
     assert "dry-run" in report.read_text(encoding="utf-8")
 
 
+def test_open_report_option_opens_the_html_report(env, monkeypatch) -> None:
+    world, config = env
+    opened: list[Path] = []
+    monkeypatch.setattr(cli, "_open_report", opened.append)
+    assert run(config, "sync") == ExitCode.OK
+    assert opened == []
+    assert run(config, "sync", "--open-report") == ExitCode.OK
+    (path,) = opened
+    assert path.suffix == ".html" and path.exists()
+
+
 def test_project_option_limits_the_run(env) -> None:
     world, config = env
     world.ga.add_group("g", role=50)

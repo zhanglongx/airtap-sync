@@ -101,7 +101,17 @@ def _open_sides(config: Config) -> "dict[str, ApiSide]":
     }
 
 
-def _run_git_command(args: argparse.Namespace, kind: str, title: str, run: GitRunner) -> int:
+def _open_report(path: Path) -> None:
+    """Show the HTML report in the default browser; a seam that tests replace."""
+    import webbrowser
+
+    if not webbrowser.open(path.resolve().as_uri()):
+        print(f"无法自动打开报告，请手动打开：{path}", file=sys.stderr)
+
+
+def _run_git_command(
+    args: argparse.Namespace, kind: str, title: str, run: GitRunner, *, open_report: bool = False
+) -> int:
     """Shared by ``sync`` and ``baseline``: run ``run(config, state, cache, sides)``, reported."""
     from airtap_sync.gitsync.cache import CacheManager
     from airtap_sync.gitsync.state import GitState
@@ -132,6 +142,8 @@ def _run_git_command(args: argparse.Namespace, kind: str, title: str, run: GitRu
         return ExitCode.ERROR
     for line in summarize(result):
         print(line)
+    if open_report and result.report_html is not None:
+        _open_report(result.report_html)
     return int(result.exit_code)
 
 
@@ -145,7 +157,7 @@ def _sync(args: argparse.Namespace) -> int:
         return engine.run(args.project or ())
 
     title = "同步报告（dry-run）" if args.dry_run else "同步报告"
-    return _run_git_command(args, "sync", title, run)
+    return _run_git_command(args, "sync", title, run, open_report=args.open_report)
 
 
 def _baseline(args: argparse.Namespace) -> int:
@@ -268,6 +280,9 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         metavar="GLOB",
         help="只处理路径匹配的工程，可重复使用",
+    )
+    sync.add_argument(
+        "--open-report", action="store_true", help="完成后用默认浏览器打开本次的 HTML 报告"
     )
     sync.set_defaults(func=_sync)
 
