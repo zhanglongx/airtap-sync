@@ -1,13 +1,22 @@
 """Command line entry point."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from airtap_sync import __version__
-from airtap_sync.core.config import Config, ConfigError, load_config, render_template
+from airtap_sync.core.config import (
+    CONFIG_NAME,
+    Config,
+    ConfigError,
+    find_config,
+    load_config,
+    render_template,
+    user_config_path,
+)
 from airtap_sync.core.events import Event, ExitCode
 from airtap_sync.core.log import setup_logging
 from airtap_sync.core.runner import RunnerError, RunResult, run_command, summarize
@@ -18,7 +27,7 @@ if TYPE_CHECKING:  # the git-sync modules are imported lazily, inside the comman
     from airtap_sync.gitsync.side import ApiSide
     from airtap_sync.gitsync.state import GitState
 
-DEFAULT_CONFIG = Path("config.toml")
+log = logging.getLogger(__name__)
 
 Handler = Callable[[argparse.Namespace], int]
 # What ``sync`` and ``baseline`` hand to the shared runner: config, state, cache and the two sides.
@@ -28,18 +37,38 @@ GitRunner = Callable[[Config, "GitState", "CacheManager", "Mapping[str, ApiSide]
 def _load(args: argparse.Namespace) -> Config | None:
     """Load the config and attach the log file; prints the problem and returns None on failure."""
     try:
-        config = load_config(args.config)
+        config = load_config(find_config(args.config))
     except ConfigError as exc:
         print(f"配置错误：{exc}", file=sys.stderr)
         return None
     setup_logging(
         verbose=args.verbose, log_dir=config.logs_dir, keep_days=config.retention.log_days
     )
+    log.debug("配置文件：%s", config.path)
     return config
 
 
+def _init_target(args: argparse.Namespace) -> Path:
+    """Where ``config init`` writes: ``-c``, the user config directory, or the current one."""
+    if args.config is not None:
+        if args.user:
+            raise ConfigError("-c 和 --user 不能同时使用")
+        return args.config
+    if not args.user:
+        return Path.cwd() / CONFIG_NAME
+    path = user_config_path()
+    if path is None:
+        variable = "LOCALAPPDATA" if sys.platform == "win32" else "HOME"
+        raise ConfigError(f"无法确定用户配置目录：环境变量 {variable} 未设置")
+    return path
+
+
 def _config_init(args: argparse.Namespace) -> int:
-    path: Path = args.config
+    try:
+        path = _init_target(args)
+    except ConfigError as exc:
+        print(f"配置错误：{exc}", file=sys.stderr)
+        return ExitCode.ERROR
     if path.exists() and not args.force:
         print(f"{path} 已存在；要覆盖请加 --force", file=sys.stderr)
         return ExitCode.ERROR
@@ -55,6 +84,7 @@ def _config_check(args: argparse.Namespace) -> int:
     config = _load(args)
     if config is None:
         return ExitCode.ERROR
+    print(f"配置文件：{config.path}")
     lines = run_checks(config)
     for line in lines:
         print(("[通过] " if line.ok else "[失败] ") + line.text)
@@ -207,8 +237,7 @@ def build_parser() -> argparse.ArgumentParser:
         "-c",
         "--config",
         type=Path,
-        default=DEFAULT_CONFIG,
-        help=f"配置文件路径（默认 {DEFAULT_CONFIG}）",
+        help=f"配置文件路径（默认依次查找当前目录和用户配置目录下的 {CONFIG_NAME}）",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="输出调试日志")
 
@@ -218,6 +247,9 @@ def build_parser() -> argparse.ArgumentParser:
     config_cmds = config.add_subparsers(dest="subcommand", metavar="<子命令>", required=True)
     config_init = config_cmds.add_parser("init", help="生成配置模板")
     config_init.add_argument("--force", action="store_true", help="覆盖已存在的配置文件")
+    config_init.add_argument(
+        "--user", action="store_true", help="写到用户配置目录（默认写到当前目录）"
+    )
     config_init.set_defaults(func=_config_init)
     config_cmds.add_parser("check", help="检查两侧连通性、token、权限摘要、git 版本").set_defaults(
         func=_config_check

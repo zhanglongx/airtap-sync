@@ -29,7 +29,16 @@
 
 ## 配置
 
-用 `airtap-sync config init` 生成模板（默认 `config.toml`），再填写。配置文件是 UTF-8 的 TOML；**相对路径都以配置文件所在目录为准**。
+用 `airtap-sync config init` 生成模板，再填写。配置文件是 UTF-8 的 TOML；**相对路径都以配置文件所在目录为准**。
+
+**配置文件位置**：用 `-c` 指定时只用它；不指定时依次查找
+
+1. 当前目录下的 `config.toml`；
+2. 用户配置目录下的 `config.toml`：Windows 是 `%LOCALAPPDATA%\airtap-sync\`，Linux 是 `$XDG_CONFIG_HOME/airtap-sync/`（未设置时为 `~/.config/airtap-sync/`）。
+
+都找不到时程序会列出查找过的路径。`config init` 默认写到当前目录，加 `--user` 写到用户配置目录，加 `-c` 写到指定路径；`config check` 第一行会显示实际使用的配置文件。
+
+状态库、缓存、报告、日志默认都放在配置文件所在目录。Linux 上如果配置放在 `~/.config/airtap-sync/`，建议用 `data_dir` 把数据放到别处（缓存可能很大）。
 
 ```toml
 [sides.a]

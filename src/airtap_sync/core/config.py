@@ -2,11 +2,14 @@
 
 All relative paths are resolved against the directory of the config file (the
 data directory, for everything below it), so a config folder can be moved as a whole.
-Unknown keys are rejected to catch typos early.
+Unknown keys are rejected to catch typos early. Without ``-c`` the config file is looked for in
+the current directory, then in the per-user config directory.
 """
 
 import codecs
+import os
 import re
+import sys
 import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -16,6 +19,8 @@ from typing import Any
 from urllib.parse import urlsplit
 
 SIDE_KEYS = ("a", "b")
+CONFIG_NAME = "config.toml"
+APP_DIR = "airtap-sync"  # sub-directory of the per-user config directory
 
 # Side names end up in branch names (airtap/conflict/<name>/<branch>) and file names.
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -288,6 +293,48 @@ def parse_config(raw: Mapping[str, Any], path: Path) -> Config:
         network=network,
         retention=retention,
     )
+
+
+def user_config_path(
+    env: Mapping[str, str] | None = None, platform: str | None = None
+) -> Path | None:
+    """``config.toml`` in the per-user config directory, or None if the environment has no home.
+
+    Windows: ``%LOCALAPPDATA%\\airtap-sync``; elsewhere ``$XDG_CONFIG_HOME/airtap-sync``
+    (``~/.config/airtap-sync`` when unset). The extra ``airtap-sync`` level matters because the
+    data directory defaults to the directory of the config file.
+    """
+    env = os.environ if env is None else env
+    platform = sys.platform if platform is None else platform
+    if platform == "win32":
+        base = env.get("LOCALAPPDATA")
+        return Path(base) / APP_DIR / CONFIG_NAME if base else None
+    xdg = env.get("XDG_CONFIG_HOME")
+    if xdg and Path(xdg).is_absolute():  # the XDG spec says to ignore relative values
+        return Path(xdg) / APP_DIR / CONFIG_NAME
+    home = env.get("HOME")
+    return Path(home) / ".config" / APP_DIR / CONFIG_NAME if home else None
+
+
+def config_candidates() -> list[Path]:
+    """Where a config file is looked for when none is given, in order."""
+    candidates = [Path.cwd() / CONFIG_NAME]
+    user = user_config_path()
+    if user is not None:
+        candidates.append(user)
+    return candidates
+
+
+def find_config(explicit: Path | None) -> Path:
+    """The config file to use: ``explicit`` as is, else the first candidate that exists."""
+    if explicit is not None:
+        return explicit
+    candidates = config_candidates()
+    for path in candidates:
+        if path.is_file():
+            return path
+    tried = "\n".join(f"  {path}" for path in candidates)
+    raise ConfigError(f"找不到配置文件，查找过：\n{tried}\n可以用 config init 生成模板")
 
 
 def load_config(path: Path) -> Config:

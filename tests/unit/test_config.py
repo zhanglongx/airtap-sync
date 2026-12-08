@@ -5,10 +5,12 @@ import pytest
 from airtap_sync.core.config import (
     ConfigError,
     ProjectsConfig,
+    find_config,
     load_config,
     parse_config,
     parse_size,
     render_template,
+    user_config_path,
 )
 
 MINIMAL = """
@@ -199,3 +201,63 @@ def test_parse_config_uses_path_as_anchor(tmp_path: Path) -> None:
     }
     config = parse_config(raw, tmp_path / "cfg.toml")
     assert config.path == (tmp_path / "cfg.toml").resolve()
+
+
+def test_user_config_path_per_platform(tmp_path: Path) -> None:
+    local, xdg, home = (str(tmp_path / name) for name in ("local", "xdg", "home"))
+    win = user_config_path({"LOCALAPPDATA": local}, "win32")
+    assert win == Path(local) / "airtap-sync" / "config.toml"
+    assert user_config_path({}, "win32") is None
+    on_xdg = user_config_path({"XDG_CONFIG_HOME": xdg, "HOME": home}, "linux")
+    assert on_xdg == Path(xdg) / "airtap-sync" / "config.toml"
+    on_home = user_config_path({"XDG_CONFIG_HOME": "relative", "HOME": home}, "linux")
+    assert on_home == Path(home) / ".config" / "airtap-sync" / "config.toml"
+    assert user_config_path({}, "linux") is None
+
+
+@pytest.fixture
+def user_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A current directory and a per-user config directory, both empty, inside ``tmp_path``."""
+    cwd = tmp_path / "cwd"
+    cwd.mkdir()
+    monkeypatch.chdir(cwd)
+    home = tmp_path / "home"
+    monkeypatch.setenv("LOCALAPPDATA", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home))
+    return home / "airtap-sync"
+
+
+def test_find_config_prefers_the_explicit_path(user_dir: Path) -> None:
+    write(Path.cwd(), MINIMAL)
+    assert find_config(Path("elsewhere.toml")) == Path("elsewhere.toml")
+
+
+def test_find_config_prefers_the_current_directory(user_dir: Path) -> None:
+    user_dir.mkdir(parents=True)
+    write(user_dir, MINIMAL)
+    write(Path.cwd(), MINIMAL)
+    assert find_config(None) == Path.cwd() / "config.toml"
+
+
+def test_find_config_falls_back_to_the_user_directory(user_dir: Path) -> None:
+    user_dir.mkdir(parents=True)
+    write(user_dir, MINIMAL)
+    assert find_config(None) == user_dir / "config.toml"
+
+
+def test_find_config_lists_every_place_it_looked(user_dir: Path) -> None:
+    with pytest.raises(ConfigError) as exc:
+        find_config(None)
+    assert str(Path.cwd() / "config.toml") in str(exc.value)
+    assert str(user_dir / "config.toml") in str(exc.value)
+    assert "config init" in str(exc.value)
+
+
+def test_find_config_skips_the_user_directory_without_environment(
+    user_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for name in ("LOCALAPPDATA", "XDG_CONFIG_HOME", "HOME"):
+        monkeypatch.delenv(name, raising=False)
+    with pytest.raises(ConfigError) as exc:
+        find_config(None)
+    assert str(user_dir) not in str(exc.value)
